@@ -277,8 +277,26 @@ public:
 			rawOutputNames.push_back(outputName.get());
 		}
 
-		session->Run(Ort::RunOptions{nullptr}, rawInputNames.data(), inputTensor.data(), inputNames.size(),
-			     rawOutputNames.data(), outputTensor.data(), outputNames.size());
+		// Let ORT allocate output tensors itself, then copy back into the
+		// pre-allocated CPU buffers with bounds checking. Pre-binding CPU
+		// output tensors can misbehave on the CUDA execution provider for
+		// stateful multi-output models (e.g. RVM). (local fix)
+		std::vector<Ort::Value> results =
+			session->Run(Ort::RunOptions{nullptr}, rawInputNames.data(), inputTensor.data(),
+				     inputNames.size(), rawOutputNames.data(), outputNames.size());
+
+		for (size_t i = 0; i < results.size() && i < outputTensor.size(); i++) {
+			const float *src = results[i].GetTensorData<float>();
+			float *dst = outputTensor[i].GetTensorMutableData<float>();
+			const size_t srcCount = results[i].GetTensorTypeAndShapeInfo().GetElementCount();
+			const size_t dstCount = outputTensor[i].GetTensorTypeAndShapeInfo().GetElementCount();
+			if (srcCount != dstCount) {
+				obs_log(LOG_WARNING,
+					"Output %d size mismatch: model produced %d elements, expected %d", (int)i,
+					(int)srcCount, (int)dstCount);
+			}
+			memcpy(dst, src, (srcCount < dstCount ? srcCount : dstCount) * sizeof(float));
+		}
 	}
 };
 
