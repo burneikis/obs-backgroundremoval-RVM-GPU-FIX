@@ -7,6 +7,7 @@
 #endif // _WIN32
 
 #include <opencv2/imgproc.hpp>
+#include <opencv2/geometry/2d.hpp>
 
 #include <numeric>
 #include <memory>
