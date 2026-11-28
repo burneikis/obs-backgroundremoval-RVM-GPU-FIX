@@ -1,0 +1,27 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "local",
+      "inherits": "linux",
+      "displayName": "Local tuned build (Zen3 + RTX 4080, CUDA EP)",
+      "binaryDir": "build",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_CXX_FLAGS": "-DHAVE_ONNXRUNTIME_CUDA_EP -march=znver3 -mtune=znver3 -fno-math-errno -fno-semantic-interposition",
+        "CMAKE_C_FLAGS": "-march=znver3 -mtune=znver3 -fno-math-errno -fno-semantic-interposition",
+        "CMAKE_EXE_LINKER_FLAGS": "-Wl,-O1",
+        "CMAKE_SHARED_LINKER_FLAGS": "-Wl,-O1",
+        "CMAKE_INTERPROCEDURAL_OPTIMIZATION": "TRUE"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "local",
+      "configurePreset": "local",
+      "configuration": "Release",
+      "jobs": 16
+    }
+  ]
+}

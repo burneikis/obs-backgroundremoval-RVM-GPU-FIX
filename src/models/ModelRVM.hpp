@@ -8,6 +8,31 @@
 
 #include "Model.hpp"
 
+#include <cstdlib>
+#include <cstdio>
+
+// RVM is fully convolutional, so the network resolution is a pure
+// quality/performance knob. Default stays at the upstream 320x192; override
+// with e.g. OBS_BGREMOVAL_RVM_SIZE=640x384 (both dims must be multiples of 16).
+static inline void getRVMBaseSize(int &baseWidth, int &baseHeight)
+{
+	baseWidth = 320;
+	baseHeight = 192;
+
+	const char *env = std::getenv("OBS_BGREMOVAL_RVM_SIZE");
+	if (env == nullptr)
+		return;
+
+	int w = 0, h = 0;
+	if (std::sscanf(env, "%dx%d", &w, &h) != 2)
+		return;
+	if (w < 64 || h < 64 || w % 16 != 0 || h % 16 != 0)
+		return;
+
+	baseWidth = w;
+	baseHeight = h;
+}
+
 class ModelRVM : public ModelBCHW {
 private:
 	/* data */
@@ -55,8 +80,8 @@ public:
 			outputDims.push_back(outputTensorInfo.GetShape());
 		}
 
-		const int base_width = 320;
-		const int base_height = 192;
+		int base_width, base_height;
+		getRVMBaseSize(base_width, base_height);
 
 		inputDims[0][0] = 1;
 		inputDims[0][2] = base_height;

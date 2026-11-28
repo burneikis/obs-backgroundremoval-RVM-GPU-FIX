@@ -6,6 +6,8 @@
 #include <onnxruntime_cxx_api.h>
 #include <cpu_provider_factory.h>
 #include <filesystem>
+#include <string>
+#include <unordered_map>
 
 #if defined(__APPLE__)
 #include <coreml_provider_factory.h>
@@ -62,7 +64,20 @@ int createOrtSession(filter_data *tf)
 	try {
 #ifdef HAVE_ONNXRUNTIME_CUDA_EP
 		if (tf->useGPU == USEGPU_CUDA) {
-			Ort::ThrowOnError(OrtSessionOptionsAppendExecutionProvider_CUDA(sessionOptions, 0));
+			// Use the V2 provider options so we can tune the CUDA EP.
+			// cudnn_conv_algo_search=EXHAUSTIVE costs a one-time autotune at
+			// session creation but gives the fastest conv kernels afterwards.
+			const std::unordered_map<std::string, std::string> cudaOptions = {
+				{"device_id", "0"},
+				{"cudnn_conv_algo_search", "EXHAUSTIVE"},
+				{"cudnn_conv_use_max_workspace", "1"},
+				{"arena_extend_strategy", "kSameAsRequested"},
+				{"do_copy_in_default_stream", "1"},
+			};
+			Ort::CUDAProviderOptions cudaProviderOptions;
+			cudaProviderOptions.Update(cudaOptions);
+			sessionOptions.AppendExecutionProvider_CUDA_V2(
+				*static_cast<const OrtCUDAProviderOptionsV2 *>(cudaProviderOptions));
 		}
 #endif
 #ifdef HAVE_ONNXRUNTIME_ROCM_EP
@@ -145,7 +160,12 @@ bool runFilterModelInference(filter_data *tf, const cv::Mat &imageBGRA, cv::Mat 
 	tf->model->getNetworkInputSize(tf->inputDims, inputWidth, inputHeight);
 
 	cv::Mat resizedImageRGB;
-	cv::resize(imageRGB, resizedImageRGB, cv::Size(inputWidth, inputHeight));
+	// INTER_AREA is the correct (and no slower) filter when downscaling a
+	// camera frame to the network input size; it avoids aliasing that shows up
+	// as flickering mask edges on fine detail (hair, glasses).
+	const bool downscaling = (imageRGB.cols > (int)inputWidth || imageRGB.rows > (int)inputHeight);
+	cv::resize(imageRGB, resizedImageRGB, cv::Size(inputWidth, inputHeight), 0.0, 0.0,
+		   downscaling ? cv::INTER_AREA : cv::INTER_LINEAR);
 
 	// Prepare input to nework
 	cv::Mat resizedImage, preprocessedImage;
